@@ -260,9 +260,10 @@ export function renderAppHtml() {
   <div class="flex flex-col md:flex-row max-w-[1600px] w-full mx-auto min-h-screen relative z-10">
     <header class="w-full max-w-full px-4 sm:px-6 pt-4 pb-3 border-b border-white/15 md:hidden bg-black/75 backdrop-blur-md sticky top-0 z-50">
       <div class="flex items-center justify-between gap-2 min-w-0">
-        <button type="button" data-scroll-target="#top" class="text-left cursor-pointer min-w-0 flex-1 overflow-hidden bg-transparent border-0 p-0" aria-label="Scroll to top">
+        <button type="button" data-scroll-target="#top" class="text-left cursor-pointer min-w-0 flex-1 overflow-hidden bg-transparent border-0 p-0">
           <span class="block text-xl sm:text-2xl font-serif tracking-tighter uppercase text-white leading-tight truncate">${esc(personal.name)}</span>
           <span class="block text-[10px] font-mono tracking-wider uppercase text-white/75 truncate">${esc(personal.title)}</span>
+          <span class="sr-only"> (back to top)</span>
         </button>
         <div class="flex items-center gap-1 shrink-0">
           <a href="${esc(personal.cv)}" download="Jim_Lam_CV.pdf" class="px-2.5 py-1.5 border border-white/25 hover:bg-white hover:text-black transition-colors text-white flex items-center gap-1.5 text-[10px] uppercase tracking-widest font-bold" aria-label="CV (Download PDF)">
@@ -285,9 +286,10 @@ export function renderAppHtml() {
           <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 -z-10 border-r border-white/20 bg-black/65 backdrop-blur-md w-[calc(100%+2000px)] sidebar-mask"></div>
           <div>
             <header class="mb-12">
-              <a href="#skills" data-scroll-target="#top" class="block text-left cursor-pointer group w-full" aria-label="Scroll to top">
+              <a href="#skills" data-scroll-target="#top" class="block text-left cursor-pointer group w-full">
                 <h1 class="text-4xl font-serif mb-2 tracking-tighter uppercase text-white group-hover:text-white transition-colors leading-tight py-1">${esc(personal.name)}</h1>
                 <p class="text-xs font-mono tracking-widest uppercase text-white/75 group-hover:text-white transition-colors">${esc(personal.title)}</p>
+                <span class="sr-only"> (back to top)</span>
               </a>
             </header>
             <nav aria-label="Primary" data-nav-list="true" class="space-y-4 mb-12">
