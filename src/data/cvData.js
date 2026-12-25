@@ -264,7 +264,8 @@ export const cvData = {
       title: "URL+",
       status: "Open Source",
       tags: ["ClojureScript", "Logseq", "Tailwind CSS"],
-      description: "Contributor to the ClojureScript Logseq plugin for fetching URLs and displaying dictionary-style definitions."
+      description: "Contributor to the ClojureScript Logseq plugin for fetching URLs and displaying dictionary-style definitions.",
+      link: "https://github.com/rlhk/logseq-url-plus"
     }
   ],
   bio: [

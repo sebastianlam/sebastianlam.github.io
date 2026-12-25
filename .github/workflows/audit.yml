@@ -21,7 +21,7 @@ jobs:
           install-chromedriver: true
       - run: npm ci
       - run: npm run build
-      - run: npm i -g serve @lhci/cli @axe-core/cli html-validate linkinator
+      - run: npm i -g serve@14.2.8 @lhci/cli@0.18.0 @axe-core/cli@4.14.1 html-validate@11.30.0 linkinator@8.1.0
       - run: |
           nohup serve -s dist -l 4173 >/dev/null 2>&1 &
           for i in $(seq 1 30); do

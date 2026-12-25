@@ -7,6 +7,8 @@ const esc = (str) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+const normTag = (tag) => String(tag).trim().toLowerCase();
+
 const ICONS = {
   maximize: (size) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>`,
@@ -20,15 +22,21 @@ const ICONS = {
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>`,
   chevrons: () =>
     `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="text-white drop-shadow-lg md:w-12 md:h-12"><path d="M7 13l5 5 5-5"></path><path d="M7 6l5 5 5-5"></path></svg>`,
+  close: (size) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
 };
 
-function renderGroupedSkillsSrOnly() {
+function groupSkillsByCategory() {
   const groups = new Map();
   for (const skill of cvData.skills) {
     if (!groups.has(skill.category)) groups.set(skill.category, []);
     groups.get(skill.category).push(skill);
   }
-  return Array.from(groups.entries())
+  return Array.from(groups.entries());
+}
+
+function renderGroupedSkillsSrOnly() {
+  return groupSkillsByCategory()
     .map(([category, items]) => {
       const list = items
         .map((s) => {
@@ -41,6 +49,42 @@ function renderGroupedSkillsSrOnly() {
     .join('');
 }
 
+function renderStaticSkillsFallbackContent() {
+  const { personal } = cvData;
+  const categoriesHtml = groupSkillsByCategory()
+    .map(([category, items]) => {
+      const names = items.map((s) => s.name).join(' · ');
+      return `<div class="p-3 border border-white/15 bg-black/50">
+        <p class="text-[10px] font-mono uppercase tracking-widest text-white/70 mb-1">${esc(category)}</p>
+        <p class="text-xs text-white/90 leading-relaxed">${esc(names)}</p>
+      </div>`;
+    })
+    .join('');
+
+  return `<div class="flex flex-col items-center text-center gap-4 max-w-3xl mx-auto px-4 pt-6 pb-28">
+    <picture>
+      <source srcset="/root-node.webp" type="image/webp">
+      <img src="/root-node.png" alt="" width="128" height="128" class="w-28 h-28 md:w-36 md:h-36 object-contain">
+    </picture>
+    <div>
+      <p class="text-2xl md:text-4xl font-serif uppercase tracking-tighter text-white">${esc(personal.name)}</p>
+      <p class="text-xs font-mono uppercase tracking-widest text-white/75 mt-1">${esc(personal.title)}</p>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 w-full text-left mt-2">
+      ${categoriesHtml}
+    </div>
+  </div>`;
+}
+
+function renderTagButton(tag, variant = 'solid') {
+  const normalized = normTag(tag);
+  const cls =
+    variant === 'outline'
+      ? 'tag-btn tag-btn-outline px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider border border-white/25 text-white/85 hover:bg-white hover:text-black transition-colors cursor-pointer'
+      : 'tag-btn tag-btn-solid px-2 py-1 text-[10px] uppercase tracking-widest bg-white text-black font-bold hover:bg-white/80 transition-colors cursor-pointer';
+  return `<button type="button" data-filter-tag="${esc(normalized)}" data-filter-label="${esc(tag)}" aria-pressed="false" class="${cls}">${esc(tag)}</button>`;
+}
+
 function renderSection(title, id, bodyHtml, { hideTitle = false, extraClass = '', innerClass = '', reveal = true } = {}) {
   const heading = hideTitle
     ? ''
@@ -49,7 +93,7 @@ function renderSection(title, id, bodyHtml, { hideTitle = false, extraClass = ''
         <div class="h-[2px] flex-1 bg-white/80 min-w-[24px]"></div>
       </div>`;
   const revealAttr = reveal ? ' data-reveal="true"' : '';
-  return `<section id="${esc(id)}"${revealAttr} class="relative scroll-mt-28 md:scroll-mt-12 ${extraClass}">
+  return `<section id="${esc(id)}" tabindex="-1"${revealAttr} class="relative scroll-mt-28 md:scroll-mt-12 ${extraClass}">
     ${heading}
     <div class="relative z-10 ${innerClass}">${bodyHtml}</div>
   </section>`;
@@ -57,18 +101,19 @@ function renderSection(title, id, bodyHtml, { hideTitle = false, extraClass = ''
 
 export function renderAppHtml() {
   const { personal } = cvData;
+  const buildYear = new Date().getFullYear();
 
   const mobileNavLinks = navItems
     .map(
       (item) =>
-        `<a href="#${esc(item.id)}" data-scroll-target="#${esc(item.id)}" class="text-[10px] font-bold uppercase tracking-widest text-white/80 hover:text-white whitespace-nowrap py-0.5 shrink-0">${esc(item.label)}</a>`
+        `<a href="#${esc(item.id)}" data-scroll-target="#${esc(item.id)}" class="nav-link-mobile text-[10px] font-bold uppercase tracking-widest text-white/80 hover:text-white whitespace-nowrap py-1 shrink-0 border-b-2 border-transparent transition-colors">${esc(item.label)}</a>`
     )
     .join('');
 
   const desktopNavLinks = navItems
     .map(
       (item) =>
-        `<a href="#${esc(item.id)}" data-scroll-target="#${esc(item.id)}" class="block text-sm font-bold uppercase tracking-widest hover:font-black transition-all text-white/90 hover:text-white">${esc(item.label)}</a>`
+        `<a href="#${esc(item.id)}" data-scroll-target="#${esc(item.id)}" class="nav-link-desktop block text-sm font-bold uppercase tracking-widest hover:font-black transition-all text-white/85 hover:text-white pl-3 border-l-2 border-transparent">${esc(item.label)}</a>`
     )
     .join('');
 
@@ -79,10 +124,20 @@ export function renderAppHtml() {
     )
     .join('');
 
+  const staticFallbackInner = renderStaticSkillsFallbackContent();
+
   const skillsBody = `
     <div class="sr-only">
       <h2>Skills</h2>
       ${renderGroupedSkillsSrOnly()}
+    </div>
+    <noscript>
+      <div class="relative z-10 flex items-center justify-center min-h-[calc(100svh-6.5rem)] md:min-h-screen">
+        ${staticFallbackInner}
+      </div>
+    </noscript>
+    <div id="skills-static-fallback" hidden class="relative z-10 flex items-center justify-center min-h-[calc(100svh-6.5rem)] md:min-h-screen">
+      ${staticFallbackInner}
     </div>
     <div class="absolute inset-0 pointer-events-none"></div>
     <div class="absolute bottom-5 md:bottom-10 inset-x-0 z-20 flex flex-col items-center gap-3 pointer-events-none px-4">
@@ -90,7 +145,7 @@ export function renderAppHtml() {
         ${heroPills}
       </div>
       <div class="flex flex-col items-center gap-0.5">
-        <span class="text-[10px] font-mono uppercase tracking-widest text-white/75 select-none">Drag nodes to explore</span>
+        <span class="text-[10px] font-mono uppercase tracking-widest text-white/75 select-none">Drag or click nodes to explore</span>
         <button type="button" data-scroll-target="#bio" class="pointer-events-auto cursor-pointer p-2.5 bg-transparent border-0 animate-chevron-float" aria-label="Scroll to background">
           ${ICONS.chevrons()}
         </button>
@@ -119,7 +174,7 @@ export function renderAppHtml() {
     <div class="space-y-10 md:space-y-12">
       ${cvData.experience
         .map(
-          (exp) => `<article class="group relative">
+          (exp) => `<article data-filter-item="true" data-tags="${esc(exp.tags.map(normTag).join('|'))}" class="filter-card group relative transition-opacity duration-200">
             <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline mb-1.5 sm:mb-2 gap-1">
               <h3 class="text-2xl sm:text-3xl font-serif text-white leading-snug">${esc(exp.role)}</h3>
               <span class="text-xs sm:text-sm font-mono text-white/75 shrink-0">${esc(exp.period)}</span>
@@ -129,9 +184,7 @@ export function renderAppHtml() {
               ${exp.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}
             </ul>
             <div class="flex flex-wrap gap-1.5 sm:gap-2 mt-4">
-              ${exp.tags
-                .map((tag) => `<span class="px-2 py-1 text-[10px] uppercase tracking-widest bg-white text-black font-bold">${esc(tag)}</span>`)
-                .join('')}
+              ${exp.tags.map((tag) => renderTagButton(tag, 'solid')).join('')}
             </div>
           </article>`
         )
@@ -142,21 +195,19 @@ export function renderAppHtml() {
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
       ${cvData.projects
         .map(
-          (proj) => `<article class="p-6 sm:p-8 border-2 border-white/15 bg-black/35 backdrop-blur-xs group transition-[background-color,transform] duration-200 hover:bg-white/5 hover:-translate-y-1.5 motion-reduce:hover:translate-y-0 flex flex-col justify-between gap-6">
+          (proj) => `<article data-filter-item="true" data-tags="${esc(proj.tags.map(normTag).join('|'))}" class="filter-card p-6 sm:p-8 border-2 border-white/15 bg-black/35 backdrop-blur-xs group transition-[background-color,transform,opacity,border-color] duration-200 hover:bg-white/5 hover:-translate-y-1.5 motion-reduce:hover:translate-y-0 flex flex-col justify-between gap-6">
             <div>
               <h3 class="text-xl sm:text-2xl mb-3 sm:mb-4 text-white">${esc(proj.title)}</h3>
               <p class="text-sm text-white/90 mb-5 leading-relaxed">${esc(proj.description)}</p>
               <div class="flex flex-wrap gap-1.5">
-                ${proj.tags
-                  .map((t) => `<span class="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider border border-white/20 text-white/80">${esc(t)}</span>`)
-                  .join('')}
+                ${proj.tags.map((t) => renderTagButton(t, 'outline')).join('')}
               </div>
             </div>
             <div class="flex justify-between items-end gap-4">
               <span class="text-[10px] uppercase tracking-widest text-white/75">${esc(proj.status)}</span>
               ${
                 proj.link
-                  ? `<a href="${esc(proj.link)}" target="_blank" rel="noopener noreferrer" class="underline text-sm font-bold text-white hover:text-white/80 transition-colors shrink-0">View Project</a>`
+                  ? `<a href="${esc(proj.link)}" target="_blank" rel="noopener noreferrer" class="underline text-sm font-bold text-white hover:text-white/80 transition-colors shrink-0">View Project<span class="sr-only"> (${esc(proj.title)})</span></a>`
                   : ''
               }
             </div>
@@ -169,7 +220,7 @@ export function renderAppHtml() {
     <div class="space-y-10 md:space-y-12">
       ${cvData.education
         .map(
-          (edu) => `<article class="group relative">
+          (edu) => `<article data-filter-item="true" data-tags="${esc((edu.tags || []).map(normTag).join('|'))}" class="filter-card group relative transition-opacity duration-200">
             <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline mb-1.5 sm:mb-2 gap-1">
               <h3 class="text-2xl sm:text-3xl font-serif text-white leading-snug">${esc(edu.degree)}</h3>
               <span class="text-xs sm:text-sm font-mono text-white/75 shrink-0">${esc(edu.period)}</span>
@@ -177,9 +228,7 @@ export function renderAppHtml() {
             <p class="text-base sm:text-lg font-bold mb-3 sm:mb-4 text-white/90">${esc(edu.school)}</p>
             ${edu.details ? `<p class="text-sm sm:text-base text-white/90 mb-4 leading-relaxed">${esc(edu.details)}</p>` : ''}
             <div class="flex flex-wrap gap-1.5 sm:gap-2 mt-4">
-              ${(edu.tags || [])
-                .map((tag) => `<span class="px-2 py-1 text-[10px] uppercase tracking-widest bg-white text-black font-bold">${esc(tag)}</span>`)
-                .join('')}
+              ${(edu.tags || []).map((tag) => renderTagButton(tag, 'solid')).join('')}
             </div>
           </article>`
         )
@@ -216,7 +265,7 @@ export function renderAppHtml() {
           <span class="block text-[10px] font-mono tracking-wider uppercase text-white/75 truncate">${esc(personal.title)}</span>
         </button>
         <div class="flex items-center gap-1 shrink-0">
-          <a href="${esc(personal.cv)}" download="Jim_Lam_CV.pdf" class="px-2.5 py-1.5 border border-white/25 hover:bg-white hover:text-black transition-colors text-white flex items-center gap-1.5 text-[10px] uppercase tracking-widest font-bold" aria-label="Download CV PDF">
+          <a href="${esc(personal.cv)}" download="Jim_Lam_CV.pdf" class="px-2.5 py-1.5 border border-white/25 hover:bg-white hover:text-black transition-colors text-white flex items-center gap-1.5 text-[10px] uppercase tracking-widest font-bold" aria-label="CV (Download PDF)">
             ${ICONS.fileText(13)}
             <span>CV</span>
           </a>
@@ -225,7 +274,7 @@ export function renderAppHtml() {
           <a href="mailto:${esc(personal.email)}" aria-label="Send Email" class="p-1.5 text-white/85 hover:text-white">${ICONS.mail(16)}</a>
         </div>
       </div>
-      <nav aria-label="Mobile section navigation" class="flex items-center gap-4 overflow-x-auto pt-2.5 mt-2 border-t border-white/10 no-scrollbar w-full">
+      <nav aria-label="Section" data-nav-list="true" class="flex items-center gap-4 overflow-x-auto pt-2.5 mt-2 border-t border-white/10 no-scrollbar w-full">
         ${mobileNavLinks}
       </nav>
     </header>
@@ -241,17 +290,17 @@ export function renderAppHtml() {
                 <p class="text-xs font-mono tracking-widest uppercase text-white/75 group-hover:text-white transition-colors">${esc(personal.title)}</p>
               </a>
             </header>
-            <nav aria-label="Primary navigation" class="space-y-4 mb-12">
+            <nav aria-label="Primary" data-nav-list="true" class="space-y-4 mb-12">
               ${desktopNavLinks}
             </nav>
             <div class="space-y-4">
               <p class="text-[10px] font-bold uppercase tracking-[0.3em] text-white/80 mb-4">Controls</p>
               <div class="flex flex-col gap-2">
-                <button type="button" id="enter-focus-btn" class="px-4 py-3 border border-white/25 bg-black/40 hover:bg-white hover:text-black transition-colors text-white flex items-center gap-4 w-full cursor-pointer" title="Focus Mode" aria-label="Enter focus mode">
+                <button type="button" id="enter-focus-btn" class="px-4 py-3 border border-white/25 bg-black/40 hover:bg-white hover:text-black transition-colors text-white flex items-center gap-4 w-full cursor-pointer">
                   ${ICONS.maximize(16)}
                   <span class="text-[10px] uppercase tracking-[0.2em] font-bold">Focus Mode</span>
                 </button>
-                <a href="${esc(personal.cv)}" download="Jim_Lam_CV.pdf" class="px-4 py-3 border border-white/25 bg-black/40 hover:bg-white hover:text-black transition-colors text-white flex items-center gap-4 w-full" title="Download CV" aria-label="Download CV PDF">
+                <a href="${esc(personal.cv)}" download="Jim_Lam_CV.pdf" class="px-4 py-3 border border-white/25 bg-black/40 hover:bg-white hover:text-black transition-colors text-white flex items-center gap-4 w-full" aria-label="Download CV (PDF)">
                   ${ICONS.fileText(16)}
                   <span class="text-[10px] uppercase tracking-[0.2em] font-bold">Download CV</span>
                 </a>
@@ -264,7 +313,7 @@ export function renderAppHtml() {
               <a href="${esc(personal.linkedin)}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn Profile" class="text-white/85 hover:text-white transition-colors">${ICONS.linkedin(18)}</a>
               <a href="mailto:${esc(personal.email)}" aria-label="Send Email" class="text-white/85 hover:text-white transition-colors">${ICONS.mail(18)}</a>
             </div>
-            <p class="text-[10px] font-mono text-white/80">© 2026 ${esc(personal.name)}</p>
+            <p class="text-[10px] font-mono text-white/80">© ${buildYear} ${esc(personal.name)}</p>
           </footer>
         </aside>
       </div>
@@ -285,7 +334,15 @@ export function renderAppHtml() {
     </main>
   </div>
 
-  <button type="button" id="exit-focus-btn" tabindex="-1" aria-hidden="true" class="hidden md:block fixed bottom-8 right-8 px-6 py-2 border-2 border-white/25 text-white font-bold uppercase text-xs z-50 bg-black/70 hover:bg-white hover:text-black transition-all duration-300 backdrop-blur-sm cursor-pointer opacity-0 translate-y-5 pointer-events-none">
+  <div id="filter-live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <div id="tag-filter-bar" hidden class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2 border border-white/30 bg-black/90 backdrop-blur-md text-xs font-mono text-white shadow-2xl max-w-[calc(100vw-2rem)]">
+    <span class="truncate">Filter: <strong id="tag-filter-label" class="uppercase tracking-wider text-white"></strong> <span id="tag-filter-count" class="text-white/75"></span></span>
+    <button type="button" id="jump-filter-btn" class="px-2 py-1 border border-white/25 text-[10px] uppercase tracking-wider text-white hover:bg-white hover:text-black transition-colors cursor-pointer shrink-0">Jump</button>
+    <button type="button" id="clear-filter-btn" aria-label="Clear active tag filter" class="p-1 text-white/80 hover:text-white transition-colors cursor-pointer shrink-0">${ICONS.close(14)}</button>
+  </div>
+
+  <button type="button" id="exit-focus-btn" inert class="hidden md:block fixed bottom-8 right-8 px-6 py-2 border-2 border-white/25 text-white font-bold uppercase text-xs z-50 bg-black/70 hover:bg-white hover:text-black transition-all duration-300 backdrop-blur-sm cursor-pointer opacity-0 translate-y-5 pointer-events-none">
     Exit Focus Mode
   </button>
 </div>`.replace(/[ \t]+$/gm, '');

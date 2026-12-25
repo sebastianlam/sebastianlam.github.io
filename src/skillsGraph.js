@@ -11,7 +11,7 @@ import { cvData } from './data/cvData.js';
  *   depth-of-field blur (O(2R) instead of O(R^2), zero Poisson speckle).
  * - Sleeps at 0% CPU/GPU when settled.
  */
-export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
+export function mountSkillsGraph(canvas, { initialFocusMode = false, onSkillClick = null } = {}) {
   let focusMode = initialFocusMode;
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
@@ -20,12 +20,15 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
   let rootImage = null;
   let raf = null;
   let isPaused = false;
+  let contextLost = false;
   let labelsDirty = true;
   let lastInteractionTime = 0;
   let lastScrollY = window.scrollY;
   let lastScrollBlur = -1;
   let scrollDirty = true;
   let dragging = null;
+  let dragStart = null;
+  let dragMoved = false;
 
   const screenMouse = { x: 0.5, y: 0.5 };
   const mousePos = { x: -10000, y: -10000 };
@@ -410,8 +413,14 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
     };
   };
 
-  const gpu = initWebGL();
-  const fallbackCtx = gpu ? null : canvas.getContext('2d', { alpha: true });
+  let gpu = initWebGL();
+  let fallbackCtx = gpu ? null : canvas.getContext('2d', { alpha: true });
+
+  if (!gpu && !fallbackCtx) {
+    const staticFallback = document.getElementById('skills-static-fallback');
+    if (staticFallback) staticFallback.hidden = false;
+    return { setFocusMode() {} };
+  }
 
   const measureLabelWidth = (label, depth = 1) => {
     const ctx = labelCtx || fallbackCtx;
@@ -858,14 +867,14 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
   const activeDurationMs = prefersReducedMotion || isSoftwareRenderer ? 0 : 1400;
 
   function scheduleFrame() {
-    if (raf === null && !isPaused) raf = requestAnimationFrame(animate);
+    if (raf === null && !isPaused && !contextLost) raf = requestAnimationFrame(animate);
   }
 
   let cachedCounts = { linkVertCount: 0, dotCount: 0 };
 
   function animate() {
     raf = null;
-    if (isPaused) return;
+    if (isPaused || contextLost) return;
 
     const now = performance.now();
     const isActivePhysics =
@@ -1047,12 +1056,23 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
     return false;
   };
 
+  const attachTouchMove = () => {
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+  };
+
+  const detachTouchMove = () => {
+    window.removeEventListener('touchmove', onTouchMove);
+  };
+
   const onPointerDown = (e) => {
+    if (e.pointerType === 'touch') return;
     if (prefersReducedMotion || window.scrollY > height * 0.85) return;
     if (e.target.closest('a, button, input, textarea, header')) return;
-    const { node, worldPoint } = findNodeAtClientPoint(e.clientX, e.clientY, e.pointerType === 'touch');
+    const { node, worldPoint } = findNodeAtClientPoint(e.clientX, e.clientY, false);
     if (node) {
       dragging = node;
+      dragStart = { x: e.clientX, y: e.clientY, node };
+      dragMoved = false;
       node.fx = worldPoint.x;
       node.fy = worldPoint.y;
       lastInteractionTime = performance.now();
@@ -1061,6 +1081,7 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
   };
 
   const onPointerMove = (e) => {
+    if (e.pointerType === 'touch') return;
     if (prefersReducedMotion) return;
     if (window.scrollY > height * 1.1 && !dragging) return;
     const rect = canvas.getBoundingClientRect();
@@ -1072,10 +1093,12 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
     mousePos.x = p.x;
     mousePos.y = p.y;
     if (dragging) {
+      if (dragStart && Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) > 6) {
+        dragMoved = true;
+      }
       dragging.fx = p.x;
       dragging.fy = p.y;
       lastInteractionTime = performance.now();
-      if (e.cancelable) e.preventDefault();
     } else if (isNearAnyNode(p.x, p.y)) {
       lastInteractionTime = performance.now();
     }
@@ -1083,12 +1106,19 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
   };
 
   const onPointerUp = () => {
+    detachTouchMove();
     if (dragging) {
+      const clickedNode = !dragMoved && dragStart ? dragStart.node : null;
       dragging.fx = null;
       dragging.fy = null;
       dragging = null;
+      dragStart = null;
+      dragMoved = false;
       lastInteractionTime = performance.now();
       scheduleFrame();
+      if (clickedNode && clickedNode.depth >= 1 && typeof onSkillClick === 'function') {
+        onSkillClick(clickedNode.name);
+      }
     }
   };
 
@@ -1100,9 +1130,12 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
     const { node, worldPoint } = findNodeAtClientPoint(t.clientX, t.clientY, true);
     if (node) {
       dragging = node;
+      dragStart = { x: t.clientX, y: t.clientY, node };
+      dragMoved = false;
       node.fx = worldPoint.x;
       node.fy = worldPoint.y;
       lastInteractionTime = performance.now();
+      attachTouchMove();
       if (e.cancelable) e.preventDefault();
       scheduleFrame();
     }
@@ -1112,6 +1145,9 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
     if (!dragging || e.touches.length !== 1) return;
     if (e.cancelable) e.preventDefault();
     const t = e.touches[0];
+    if (dragStart && Math.hypot(t.clientX - dragStart.x, t.clientY - dragStart.y) > 8) {
+      dragMoved = true;
+    }
     lastInteractionTime = performance.now();
     const rect = canvas.getBoundingClientRect();
     const sx = t.clientX - rect.left;
@@ -1124,6 +1160,33 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
     dragging.fx = p.x;
     dragging.fy = p.y;
     scheduleFrame();
+  };
+
+  const onContextLost = (e) => {
+    e.preventDefault();
+    contextLost = true;
+    if (raf !== null) {
+      cancelAnimationFrame(raf);
+      raf = null;
+    }
+  };
+
+  const onContextRestored = () => {
+    contextLost = false;
+    gpu = initWebGL();
+    if (gpu) {
+      resize(true);
+      labelsDirty = true;
+      scheduleFrame();
+    } else {
+      fallbackCtx = canvas.getContext('2d', { alpha: true });
+      if (fallbackCtx) {
+        resize(true);
+      } else {
+        const staticFallback = document.getElementById('skills-static-fallback');
+        if (staticFallback) staticFallback.hidden = false;
+      }
+    }
   };
 
   const onScroll = () => {
@@ -1164,13 +1227,15 @@ export function mountSkillsGraph(canvas, { initialFocusMode = false } = {}) {
   img.src = '/root-node.webp';
 
   resize(true);
+  const heroSection = document.getElementById('skills') || canvas;
+  canvas.addEventListener('webglcontextlost', onContextLost);
+  canvas.addEventListener('webglcontextrestored', onContextRestored);
   window.addEventListener('resize', onResize);
   window.addEventListener('pointerdown', onPointerDown, { passive: true });
-  window.addEventListener('pointermove', onPointerMove, { passive: false });
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('pointerup', onPointerUp, { passive: true });
   window.addEventListener('pointercancel', onPointerUp, { passive: true });
-  window.addEventListener('touchstart', onTouchStart, { passive: false });
-  window.addEventListener('touchmove', onTouchMove, { passive: false });
+  heroSection.addEventListener('touchstart', onTouchStart, { passive: false });
   window.addEventListener('touchend', onPointerUp, { passive: true });
   window.addEventListener('touchcancel', onPointerUp, { passive: true });
   window.addEventListener('scroll', onScroll, { passive: true });
